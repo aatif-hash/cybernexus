@@ -1,1 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CYBERNEXUS — Milestone 01 Security Command Center</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            cn: {
+              bg: '#070B14',
+              panel: '#101B2D',
+              card: '#142C45',
+              cyan: '#00C8F0',
+              blue: '#287BFF',
+              green: '#17D6A0',
+              amber: '#F5B942',
+              red: '#FF426D',
+              violet: '#A77BFF',
+            }
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace']
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { background: #070B14; color: #E6F1FF; margin: 0; padding: 0; overflow-x: hidden; }
+    .cn-grid-bg {
+      background-image:
+        linear-gradient(rgba(0, 200, 240, 0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 200, 240, 0.04) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+    .cn-glass {
+      background: linear-gradient(145deg, rgba(20, 44, 69, 0.78), rgba(16, 27, 45, 0.92));
+      border: 1px solid rgba(0, 200, 240, 0.18);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(0, 200, 240, 0.08);
+    }
+    .cn-glow-cyan { box-shadow: 0 0 18px rgba(0, 200, 240, 0.28); }
+    .cn-nav-active {
+      background: linear-gradient(90deg, rgba(0, 200, 240, 0.18), rgba(40, 123, 255, 0.08));
+      border-left: 3px solid #00C8F0;
+      color: #FFFFFF;
+    }
+    .cn-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+    .cn-scrollbar::-webkit-scrollbar-track { background: #070B14; }
+    .cn-scrollbar::-webkit-scrollbar-thumb { background: #1E3A5A; border-radius: 999px; }
+    .pulse-dot {
+      animation: cnPulse 2s ease-in-out infinite;
+    }
+    @keyframes cnPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+    .bit-cell {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      border-radius: 2px;
+      transition: background 0.2s ease;
+    }
+  </style>
+</head>
+<body class="font-sans antialiased bg-cn-bg text-slate-100 cn-grid-bg min-h-screen">
 
+  <!-- Mobile Backdrop -->
+  <div id="mobileBackdrop" class="fixed inset-0 bg-black/70 z-30 hidden lg:hidden"></div>
+
+  <div class="flex min-h-screen">
+    <!-- Sidebar (18 Modules) -->
+    <aside id="sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-72 bg-cn-panel border-r border-cn-cyan/20 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200">
+      <div class="p-4 border-b border-cn-cyan/20 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-lg bg-gradient-to-br from-cn-cyan to-cn-blue flex items-center justify-center cn-glow-cyan font-mono font-bold text-cn-bg text-sm">
+            CN
+          </div>
+          <div>
+            <div class="font-bold tracking-wider text-sm text-white">CYBERNEXUS</div>
+            <div class="text-[10px] font-mono text-cn-cyan tracking-widest">MILESTONE 01 · SOC</div>
+          </div>
+        </div>
+        <button id="closeSidebarBtn" class="lg:hidden text-slate-400 hover:text-white p-1" aria-label="Close navigation">✕</button>
+      </div>
+
+      <div class="px-3 py-2 border-b border-slate-800/80">
+        <input id="moduleSearch" type="text" placeholder="Filter 18 modules..."
+          class="w-full bg-cn-bg/80 border border-cn-cyan/20 rounded-lg px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-cn-cyan" />
+      </div>
+
+      <nav id="moduleNav" class="flex-1 overflow-y-auto cn-scrollbar py-2 text-xs"></nav>
+
+      <div class="p-3 border-t border-cn-cyan/20 bg-cn-bg/60 text-[11px] space-y-1">
+        <div class="flex items-center justify-between">
+          <span class="text-slate-400">Preview Mode</span>
+          <span class="font-mono text-cn-amber font-semibold">LOCAL / DEMO</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="text-slate-400">Builder</span>
+          <span class="font-mono text-cn-cyan">@aatif-hash</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Column -->
+    <div class="flex-1 flex flex-col min-w-0">
+      <!-- Top Bar -->
+      <header class="sticky top-0 z-20 bg-cn-panel/90 backdrop-blur border-b border-cn-cyan/20 px-4 py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <button id="openSidebarBtn" class="lg:hidden p-2 rounded-lg bg-cn-card border border-cn-cyan/25 text-cn-cyan" aria-label="Open menu">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+          </button>
+          <div class="min-w-0">
+            <h1 id="headerTitle" class="text-sm sm:text-base font-bold text-white truncate">1. Global Security Command Center</h1>
+            <p id="headerSubtitle" class="text-[11px] text-slate-400 truncate">Layer A · Intelligence · UI preview paired with Milestone 01 FastAPI/Docker repo</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="headerStatusBadge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold bg-cn-amber/15 text-cn-amber border border-cn-amber/40">
+            <span class="w-1.5 h-1.5 rounded-full bg-cn-amber pulse-dot"></span>
+            DEMO DATA
+          </span>
+          <span class="hidden sm:inline-block font-mono text-[11px] text-slate-400 bg-cn-bg/80 px-2.5 py-1 rounded-md border border-slate-700/70" id="utcClock">--:--:-- UTC</span>
+        </div>
+      </header>
+
+      <!-- Honest Data Banner -->
+      <div class="px-4 pt-3">
+        <div class="rounded-lg bg-cn-card/60 border border-cn-cyan/25 px-3 py-2 text-[11px] text-slate-300 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="font-mono font-semibold text-cn-cyan">TRANSPARENCY NOTICE:</span>
+            Browser preview runs local Web Crypto (AES-256-GCM, SHA-256, HMAC, JWT) and FIRST CVSS v3.1 math. Telemetry, map events, and topology are labeled <span class="text-cn-amber font-mono">DEMO DATA</span> — live CISA KEV, PostgreSQL, Redis, and WebSockets live in <span class="font-mono text-white">cybernexus-milestone-01.zip</span>.
+          </div>
+        </div>
+      </div>
+
+      <!-- View Container -->
+      <main id="mainContent" class="flex-1 p-4 space-y-4 max-w-[1600px] w-full mx-auto">
+
+        <!-- VIEW 1: GLOBAL SECURITY COMMAND CENTER -->
+        <section id="view-1" class="module-view space-y-4">
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div class="cn-glass rounded-xl p-3.5">
+              <div class="text-[11px] font-mono text-slate-400">CRITICAL ALERTS (DEMO)</div>
+              <div class="text-2xl font-bold text-cn-red font-mono mt-1">14</div>
+              <div class="text-[10px] text-cn-red/90 mt-1">Sample dataset · not live feed</div>
+            </div>
+            <div class="cn-glass rounded-xl p-3.5">
+              <div class="text-[11px] font-mono text-slate-400">MODULES SPECIFIED</div>
+              <div class="text-2xl font-bold text-cn-cyan font-mono mt-1">18</div>
+              <div class="text-[10px] text-cn-green mt-1">3 layers · P0/P1/P2 roadmap</div>
+            </div>
+            <div class="cn-glass rounded-xl p-3.5">
+              <div class="text-[11px] font-mono text-slate-400">CRYPTO ENGINE</div>
+              <div class="text-2xl font-bold text-cn-green font-mono mt-1">LIVE</div>
+              <div class="text-[10px] text-slate-300 mt-1">Web Crypto + NIST/RFC vectors</div>
+            </div>
+            <div class="cn-glass rounded-xl p-3.5">
+              <div class="text-[11px] font-mono text-slate-400">KEV ADAPTER</div>
+              <div class="text-2xl font-bold text-cn-blue font-mono mt-1">READY</div>
+              <div class="text-[10px] text-slate-300 mt-1">Backend `cisa_kev.py` packaged</div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+            <!-- Global Threat Map -->
+            <div class="cn-glass rounded-xl p-4 xl:col-span-2 flex flex-col">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                  <h2 class="text-sm font-semibold text-white">Global Threat Vector Map</h2>
+                  <p class="text-[11px] text-slate-400">Simulated corridors rendered with D3 Geo + world-atlas (falls back cleanly offline)</p>
+                </div>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-cn-amber/15 text-cn-amber border border-cn-amber/40">DEMO DATA</span>
+              </div>
+              <div id="worldMapWrap" class="relative w-full h-72 sm:h-80 rounded-lg bg-cn-bg/90 border border-cn-cyan/20 overflow-hidden flex items-center justify-center">
+                <svg id="worldMapSvg" class="w-full h-full"></svg>
+                <div id="mapTooltip" class="absolute hidden pointer-events-none bg-cn-panel/95 border border-cn-cyan/50 rounded-md px-2.5 py-1.5 text-[11px] font-mono text-white shadow-lg"></div>
+              </div>
+            </div>
+
+            <!-- Live Event Stream (Simulated) -->
+            <div class="cn-glass rounded-xl p-4 flex flex-col">
+              <div class="flex items-center justify-between mb-3">
+                <h2 class="text-sm font-semibold text-white">Event Timeline</h2>
+                <button id="toggleSimStreamBtn" class="text-[10px] font-mono px-2.5 py-1 rounded bg-cn-cyan/15 text-cn-cyan border border-cn-cyan/40 hover:bg-cn-cyan/25">PAUSE</button>
+              </div>
+              <div id="eventFeed" class="space-y-2 max-h-72 overflow-y-auto cn-scrollbar pr-1 text-[11px]"></div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <!-- Traffic Chart -->
+            <div class="cn-glass rounded-xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <h2 class="text-sm font-semibold text-white">Alert Volume by Severity (24h Sample)</h2>
+                <span class="text-[10px] font-mono text-cn-amber">DEMO DATA</span>
+              </div>
+              <div class="relative h-56"><canvas id="cmdAlertChart"></canvas></div>
+            </div>
+
+            <!-- Provider Integration Matrix -->
+            <div class="cn-glass rounded-xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <h2 class="text-sm font-semibold text-white">Provider Integration Status</h2>
+                <span class="text-[10px] font-mono text-cn-cyan">HONEST STATUS</span>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead class="text-[10px] font-mono text-slate-400 border-b border-slate-700/80">
+                    <tr><th class="py-2 pr-2">Provider</th><th class="py-2 pr-2">Auth</th><th class="py-2">Status</th></tr>
+                  </thead>
+                  <tbody id="providerTableBody" class="divide-y divide-slate-800/80 text-[11px]"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 2: THREAT INTEL & IOC GRAPH -->
+        <section id="view-2" class="module-view hidden space-y-4">
+          <div class="grid grid-cols-1 xl:grid-cols-3 gap-4">
+            <div class="cn-glass rounded-xl p-4 xl:col-span-2">
+              <div class="flex items-center justify-between mb-2">
+                <div>
+                  <h2 class="text-sm font-semibold text-white">Threat Relationship Graph</h2>
+                  <p class="text-[11px] text-slate-400">Click any node to inspect sample actor, malware, CVE, and MITRE ATT&amp;CK links</p>
+                </div>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-cn-amber/15 text-cn-amber border border-cn-amber/40">DEMO GRAPH</span>
+              </div>
+              <div class="w-full h-80 rounded-lg bg-cn-bg/90 border border-cn-cyan/20 overflow-hidden">
+                <svg id="threatGraphSvg" class="w-full h-full"></svg>
+              </div>
+            </div>
+            <div class="cn-glass rounded-xl p-4 space-y-3">
+              <h2 class="text-sm font-semibold text-white">Node Inspector</h2>
+              <div id="graphInspector" class="rounded-lg bg-cn-bg/80 border border-cn-cyan/20 p-3 text-xs space-y-1.5 text-slate-300">
+                <div class="font-mono text-cn-cyan">Select a node on the graph</div>
+                <p class="text-[11px] text-slate-400">Shows relationship metadata for the illustrative threat cluster.</p>
+              </div>
+              <div class="text-[11px] text-slate-400 border-t border-slate-800 pt-3">
+                Backend adapter <span class="font-mono text-white">app/intelligence/cisa_kev.py</span> targets the official CISA KEV JSON feed (no API key required) when run in Docker / Codespaces.
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 3: NETWORK SECURITY MONITOR -->
+        <section id="view-3" class="module-view hidden space-y-4">
+          <div class="cn-glass rounded-xl p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 class="text-sm font-semibold text-white">Network Topology View</h2>
+                <p class="text-[11px] text-slate-400">CYBERNEXUS modular monolith architecture preview (browser preview is isolated from Docker services)</p>
+              </div>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-cn-blue/15 text-cn-cyan border border-cn-cyan/30">ARCHITECTURE MAP</span>
+            </div>
+            <div class="w-full h-72 rounded-lg bg-cn-bg/90 border border-cn-cyan/20 overflow-hidden">
+              <svg id="topologySvg" class="w-full h-full"></svg>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 4: VULNERABILITY INTELLIGENCE & CVSS v3.1 LAB -->
+        <section id="view-4" class="module-view hidden space-y-4">
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="cn-glass rounded-xl p-4 lg:col-span-2 space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-semibold text-white">FIRST CVSS v3.1 Base Score Calculator</h2>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-cn-green/15 text-cn-green border border-cn-green/40">LIVE CALC</span>
+              </div>
+              <div id="cvssControls" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs"></div>
+            </div>
+            <div class="cn-glass rounded-xl p-4 flex flex-col justify-between gap-4">
+              <div>
+                <div class="text-[11px] font-mono text-slate-400">BASE SCORE</div>
+                <div id="cvssScore" class="text-5xl font-bold font-mono text-cn-red mt-1">9.8</div>
+                <div id="cvssSeverity" class="inline-block mt-2 px-3 py-1 rounded-full text-xs font-mono font-bold bg-cn-red/20 text-cn-red border border-cn-red/40">CRITICAL</div>
+              </div>
+              <div class="space-y-2">
+                <div class="text-[10px] font-mono text-slate-400">VECTOR STRING</div>
+                <div id="cvssVector" class="font-mono text-[11px] bg-cn-bg/90 border border-cn-cyan/25 rounded-lg p-2.5 text-cn-cyan break-all">CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H</div>
+                <button id="copyCvssBtn" class="w-full py-2 rounded-lg bg-cn-blue hover:bg-cn-cyan hover:text-cn-bg text-xs font-semibold transition">Copy Vector</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 9: MODERN CRYPTOGRAPHY LAB (AES-256-GCM) -->
+        <section id="view-9" class="module-view hidden space-y-4">
+          <div class="cn-glass rounded-xl p-4 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 class="text-sm font-semibold text-white">AES-256-GCM Authenticated Encryption Lab</h2>
+                <p class="text-[11px] text-slate-400">Real browser Web Crypto API (`crypto.subtle`) — random 96-bit nonce, optional AAD, tamper verification</p>
+              </div>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-cn-green/15 text-cn-green border border-cn-green/40">LIVE WEB CRYPTO</span>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+              <div class="space-y-3">
+                <div>
+                  <label class="block text-[11px] font-mono text-slate-400 mb-1">Plaintext</label>
+                  <textarea id="aesPlain" rows="3" class="w-full bg-cn-bg/90 border border-cn-cyan/25 rounded-lg p-2.5 font-mono text-slate-100 focus:outline-none focus:border-cn-cyan">CYBERNEXUS Milestone 01 test payload</textarea>
+                </div>
+                <div>
+                  <label class="block text-[11px] font-mono text-slate-400 mb-1">Additional Authenticated Data (AAD, optional)</label>
+                  <input id="aesAad" type="text" value="header-v1" class="w-full bg-cn-bg/90 border border-cn-cyan/25 rounded-lg px-3 py-2 font-mono text-slate-100 focus:outline-none focus:border-cn-cyan" />
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <button id="aesGenKeyBtn" class="px-3 py-2 rounded-lg bg-cn-card border border-cn-cyan/35 text-cn-cyan font-mono hover:bg-cn-cyan/15">Generate 256-bit Key</button>
+                  <button id="aesEncryptBtn" class="px-3 py-2 rounded-lg bg-cn-blue text-white font-semibold hover:bg-cn-cyan hover:text-cn-bg">Encrypt</button>
+                  <button id="aesDecryptBtn" class="px-3 py-2 rounded-lg bg-cn-green/20 text-cn-green border border-cn-green/40 font-semibold hover:bg-cn-green/30">Decrypt</button>
+                </div>
+              </div>
+
+              <div class="space-y-2.5">
+                <div>
+                  <label class="block text-[11px] font-mono text-slate-400 mb-1">Key (64 hex chars)</label>
+                  <input id="aesKeyHex" type="text" class="w-full bg-cn-bg/90 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-[11px] text-cn-cyan" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-mono text-slate-400 mb-1">96-bit Nonce (24 hex chars)</label>
+                  <input id="aesNonceHex" type="text" class="w-full bg-cn-bg/90 border border-slate-700 rounded-lg px-2.5 py-1.5 font-mono text-[11px] text-cn-violet" />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-mono text-slate-400 mb-1">Ciphertext + 128-bit GCM Tag (Hex)</label>
+                  <textarea id="aesCipherHex" rows="2" class="w-full bg-cn-bg/90 border border-slate-700 rounded-lg p-2 font-mono text-[11px] text-slate-200"></textarea>
+                </div>
+                <div id="aesStatus" class="font-mono text-[11px] text-slate-400 bg-cn-bg/60 rounded-lg px-3 py-2 border border-slate-800">Ready — click Encrypt to generate ciphertext.</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 10: HASHING, HMAC & 16x16 AVALANCHE MATRIX -->
+        <section id="view-10" class="module-view hidden space-y-4">
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <div class="cn-glass rounded-xl p-4 space-y-3 text-xs">
+              <div class="flex items-center justify-between">
+                <h2 class="text-sm font-semibold text-white">SHA-256 &amp; HMAC-SHA256 Lab</h2>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-cn-green/15 text-cn-green border border-cn-green/40">LIVE WEB CRYPTO</span>
+              </div>
+              <div>
+                <label class="block text-[11px] font-mono text-slate-400 mb-1">Message A</label>
+                <input id="hashInputA" type="text" value="CYBERNEXUS-2026" class="w-full bg-cn-bg/90 border border-cn-cyan/25 rounded-lg px-3 py-2 font-mono text-slate-100" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-mono text-slate-400 mb-1">Message B (Avalanche Comparison)</label>
+                <input id="hashInputB" type="text" value="CYBERNEXUS-2027" class="w-full bg-cn-bg/90 border border-cn-violet/35 rounded-lg px-3 py-2 font-mono text-slate-100" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-mono text-slate-400 mb-1">HMAC Key</label>
+                <input id="hmacKeyInput" type="text" value="Jefe" class="w-full bg-cn-bg/90 border border-slate-700 rounded-lg px-3 py-2 font-mono text-slate-100" />
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="runHashBtn" class="px-3 py-2 rounded-lg bg-cn-blue text-white font-semibold">Compute Hashes</button>
+                <button id="loadRfc4231Btn" class="px-3 py-2 rounded-lg bg-cn-card border border-cn-cyan/35 text-cn-cyan font-mono">Load RFC 4231 Vector</button>
+              </div>
+              <div class="space-y-2 font-mono text-[11px]">
+                <div class="bg-cn-bg/90 rounded-lg p-2 border border-slate-800"><span class="text-slate-400">SHA-256 (A):</span> <span id="hashOutA" class="text-cn-cyan break-all">—</span></div>
+                <div class="bg-cn-bg/90 rounded-lg p-2 border border-slate-800"><span class="text-slate-400">SHA-256 (B):</span> <span id="hashOutB" class="text-cn-violet break-all">—</span></div>
+                <div class="bg-cn-bg/90 rounded-lg p-2 border border-slate-800"><span class="text-slate-400">HMAC-SHA256:</span> <span id="hmacOut" class="text-cn-green break-all">—</span></div>
+              </div>
+            </div>
+
+            <div class="cn-glass rounded-xl p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <h2 class="text-sm font-semibold text-white">16×16 Bit Avalanche Matrix (256 bits)</h2>
+                  <p class="text-[11px] text-slate-400">Cyan = unchanged bit · Red = flipped bit between SHA-256(A) and SHA-256(B)</p>
+                </div>
+                <div class="text-right font-mono">
+                  <div id="avalanchePct" class="text-xl font-bold text-cn-cyan">—</div>
+                  <div id="avalancheBits" class="text-[10px] text-slate-400">— / 256 bits</div>
+                </div>
+              </div>
+              <div id="avalancheGrid" class="grid grid-cols-16 gap-1 max-w-sm mx-auto p-2 rounded-lg bg-cn-bg/90 border border-cn-cyan/20" style="grid-template-columns: repeat(16, minmax(0, 1fr));"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 11: POST-QUANTUM CRYPTOGRAPHY LAB -->
+        <section id="view-11" class="module-view hidden space-y-4">
+          <div class="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <div class="cn-glass rounded-xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <div>
+                  <h2 class="text-sm font-semibold text-white">NIST PQC Size Comparison (Bytes)</h2>
+                  <p class="text-[11px] text-slate-400">Public key + ciphertext/signature sizes for FIPS 203, FIPS 204 &amp; FIPS 205</p>
+                </div>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-cn-violet/20 text-cn-violet border border-cn-violet/40">NIST SPECS</span>
+              </div>
+              <div class="relative h-72"><canvas id="pqcChart"></canvas></div>
+            </div>
+            <div class="cn-glass rounded-xl p-4">
+              <h2 class="text-sm font-semibold text-white mb-3">Standards Reference Matrix</h2>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs">
+                  <thead class="text-[10px] font-mono text-slate-400 border-b border-slate-700">
+                    <tr><th class="py-2 pr-2">Standard</th><th class="py-2 pr-2">Parameter Set</th><th class="py-2 pr-2 text-right">Public Key</th><th class="py-2 text-right">CT / Sig</th></tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-800/80 font-mono text-[11px]">
+                    <tr><td class="py-2 text-cn-cyan">FIPS 203</td><td>ML-KEM-512</td><td class="text-right">800 B</td><td class="text-right">768 B</td></tr>
+                    <tr><td class="py-2 text-cn-cyan">FIPS 203</td><td>ML-KEM-768</td><td class="text-right">1,184 B</td><td class="text-right">1,088 B</td></tr>
+                    <tr><td class="py-2 text-cn-cyan">FIPS 203</td><td>ML-KEM-1024</td><td class="text-right">1,568 B</td><td class="text-right">1,568 B</td></tr>
+                    <tr><td class="py-2 text-cn-violet">FIPS 204</td><td>ML-DSA-44</td><td class="text-right">1,312 B</td><td class="text-right">2,420 B</td></tr>
+                    <tr><td class="py-2 text-cn-violet">FIPS 204</td><td>ML-DSA-65</td><td class="text-right">1,952 B</td><td class="text-right">3,309 B</td></tr>
+                    <tr><td class="py-2 text-cn-amber">FIPS 205</td><td>SLH-DSA-128s</td><td class="text-right">32 B</td><td class="text-right">7,856 B</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="text-[11px] text-slate-400 mt-3">Note: Browser preview displays standard parameter specs only. Real PQC execution belongs in the Python backend using a standards-conformant library (`liboqs` / `pqcrypto`) in Milestone 02+.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW 12: JWT, PKI & CERTIFICATE INSPECTOR -->
+        <section id="view-12" class="module-view hidden space-y-4">
+          <div class="cn-glass rounded-xl p-4 space-y-3 text-xs">
+            <div class="flex items-center justify-between">
+              <h2 class="text-sm font-semibold text-white">Local JWT Decoder &amp; Claim Auditor</h2>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-cn-green/15 text-cn-green border border-cn-green/40">LOCAL ONLY</span>
+            </div>
+            <textarea id="jwtInput" rows="3" class="w-full bg-cn-bg/90 border border-cn-cyan/25 rounded-lg p-2.5 font-mono text-[11px] text-slate-100">eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhYXRpZi1oYXNoIiwicm9sZSI6InNlY3VyaXR5LXJlc2VhcmNoZXIiLCJpc3MiOiJjeWJlcm5leHVzLWxvY2FsIiwiaWF0IjoxNzM1MTcxMjAwLCJleHAiOjE5MDAwMDAwMDB9.demo-signature-placeholder</textarea>
+            <div class="flex gap-2">
+              <button id="decodeJwtBtn" class="px-3 py-2 rounded-lg bg-cn-blue text-white font-semibold">Inspect JWT</button>
+              <button id="testAlgNoneBtn" class="px-3 py-2 rounded-lg bg-cn-red/20 text-cn-red border border-cn-red/40 font-mono">Test `alg: none` Risk</button>
+            </div>
+            <div id="jwtWarnings" class="text-[11px] font-mono"></div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 font-mono text-[11px]">
+              <pre id="jwtHeaderOut" class="bg-cn-bg/90 border border-slate-800 rounded-lg p-3 overflow-x-auto text-cn-cyan">{}</pre>
+              <pre id="jwtPayloadOut" class="bg-cn-bg/90 border border-slate-800 rounded-lg p-3 overflow-x-auto text-cn-green">{}</pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- GENERIC ROADMAP / STATUS VIEW FOR REMAINING MODULES -->
+        <section id="view-roadmap" class="module-view hidden space-y-4">
+          <div class="cn-glass rounded-xl p-6 max-w-3xl space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="rmTitle" class="text-lg font-bold text-white">Module</h2>
+              <span id="rmBadge" class="px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold bg-cn-blue/20 text-cn-cyan border border-cn-cyan/30">PLANNED</span>
+            </div>
+            <p id="rmDesc" class="text-sm text-slate-300"></p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div class="rounded-lg bg-cn-bg/80 border border-slate-800 p-3">
+                <div class="text-[10px] font-mono text-slate-400">ARCHITECTURE LAYER</div>
+                <div id="rmLayer" class="font-semibold text-cn-cyan mt-1">—</div>
+              </div>
+              <div class="rounded-lg bg-cn-bg/80 border border-slate-800 p-3">
+                <div class="text-[10px] font-mono text-slate-400">IMPLEMENTATION PRIORITY</div>
+                <div id="rmPriority" class="font-semibold text-white mt-1">—</div>
+              </div>
+            </div>
+            <div class="rounded-lg bg-cn-bg/60 border border-cn-cyan/20 p-3.5 text-xs text-slate-300">
+              <div class="font-mono text-[10px] text-cn-cyan mb-1">NEXT BACKEND STEP</div>
+              <div id="rmNextStep">—</div>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden px-4 py-2 rounded-lg bg-cn-card border border-cn-cyan/50 text-xs font-mono text-white shadow-xl"></div>
+
+  <script>
+    const MODULES = [
+      { id: 1, layer: 'Layer A · Intelligence', name: 'Global Security Command Center', status: 'DEMO DATA', badgeClass: 'bg-cn-amber/15 text-cn-amber border-cn-amber/40', view: 'view-1', priority: 'P0 · Critical', desc: 'Unified SOC overview with threat corridors, severity distribution, event timeline, and honest provider health.', next: 'Wire /api/v1/dashboard/overview + authenticated WebSocket stream in Codespaces.' },
+      { id: 2, layer: 'Layer A · Intelligence', name: 'Threat Intelligence & IOC Explorer', status: 'DEMO GRAPH', badgeClass: 'bg-cn-amber/15 text-cn-amber border-cn-amber/40', view: 'view-2', priority: 'P0 · Critical', desc: 'Actor/malware/CVE relationship graph and IOC enrichment pipeline.', next: 'Run backend/app/intelligence/cisa_kev.py ingestion job into PostgreSQL.' },
+      { id: 3, layer: 'Layer A · Intelligence', name: 'Network Security Monitor', status: 'ARCHITECTURE', badgeClass: 'bg-cn-blue/15 text-cn-cyan border-cn-cyan/30', view: 'view-3', priority: 'P1 · High', desc: 'Service topology map and telemetry monitoring view.', next: 'Attach authorized packet/flow collector and Redis pub/sub updates.' },
+      { id: 4, layer: 'Layer A · Intelligence', name: 'Vulnerability Intelligence & CVSS Lab', status: 'LIVE CALC', badgeClass: 'bg-cn-green/15 text-cn-green border-cn-green/40', view: 'view-4', priority: 'P1 · High', desc: 'Working FIRST CVSS v3.1 base score calculator with vector string export.', next: 'Sync NVD 2.0 + OSV + CISA KEV vulnerability records.' },
+      { id: 5, layer: 'Layer A · Intelligence', name: 'AI Security & Log Analyzer', status: 'PLANNED', badgeClass: 'bg-slate-700/40 text-slate-300 border-slate-600', view: 'view-roadmap', priority: 'P2 · Advanced', desc: 'Evidence-grounded log parsing and anomaly explanation treating external logs as untrusted input.', next: 'Add structured JSON/syslog parser endpoint with prompt-injection boundaries.' },
+      { id: 6, layer: 'Layer A · Intelligence', name: 'Incident Response Center', status: 'PLANNED', badgeClass: 'bg-slate-700/40 text-slate-300 border-slate-600', view: 'view-roadmap', priority: 'P2 · Advanced', desc: 'Case timeline, containment checklists, and evidence chain-of-custody records.', next: 'Add incident tables, RBAC audit logs, and manual analyst workflow routes.' },
+      { id: 7, layer: 'Layer A · Intelligence', name: 'Attack Surface & Asset Inventory', status: 'PLANNED', badgeClass: 'bg-slate-700/40 text-slate-300 border-slate-600', view: 'view-roadmap', priority: 'P1 · High', desc: 'Authorized asset inventory, DNS/CT discovery, and exposure scoring.', next: 'Connect Certificate Transparency (crt.sh) read-only adapter.' },
+      { id: 8, layer: 'Layer A · Intelligence', name: 'Threat Hunting & Detection Rules', status: 'PLANNED', badgeClass: 'bg-slate-700/40 text-slate-300 border-slate-600', view: 'view-roadmap', priority: 'P1 · High', desc: 'Sigma/YARA rule workspace mapped to MITRE ATT&CK techniques.', next: 'Add rule validator and MITRE ATT&CK STIX bundle importer.' },
+      { id: 9, layer: 'Layer B · Cryptography', name: 'Modern Cryptography Lab', status: 'LIVE CRYPTO', badgeClass: 'bg-cn-green/15 text-cn-green border-cn-green/40', view: 'view-9', priority: 'P0 · Critical', desc: 'Interactive AES-256-GCM authenticated encryption via Web Crypto API.', next: 'Match frontend vectors with backend/app/crypto/engine.py tests.' },
+      { id: 10, layer: 'Layer B · Cryptography', name: 'Hashing, HMAC & Integrity Lab', status: 'LIVE CRYPTO', badgeClass: 'bg-cn-green/15 text-cn-green border-cn-green/40', view: 'view-10', priority: 'P0 · Critical', desc: 'Live SHA-256, HMAC-SHA256, RFC 4231 test vector, and 16×16 avalanche matrix.', next: 'Add SHA-3/BLAKE2b backend endpoints and file integrity verifier.' },
+      { id: 11, layer: 'Layer B · Cryptography', name: 'Post-Quantum Cryptography Lab', status: 'NIST SPECS', badgeClass: 'bg-cn-violet/20 text-cn-violet border-cn-violet/40', view: 'view-11', priority: 'P1 · High', desc: 'FIPS 203 (ML-KEM), FIPS 204 (ML-DSA), and FIPS 205 (SLH-DSA) size comparisons.', next: 'Add container-backed liboqs/pqcrypto worker for real keygen & KAT tests.' },
+      { id: 12, layer: 'Layer B · Cryptography', name: 'JWT, PKI & Certificate Inspector', status: 'LOCAL ONLY', badgeClass: 'bg-cn-green/15 text-cn-green border-cn-green/40', view: 'view-12', priority: 'P1 · High', desc: 'Local JWT claim decoder with alg:none and expiration warnings.', next: 'Add X.509 PEM chain parser in FastAPI using pyca/cryptography.' },
+      { id: 13, layer: 'Layer B · Cryptography', name: 'Cryptographic Protocol Analyzer', status: 'PLANNED', badgeClass: 'bg-slate-700/40 text-slate-300 border-slate-600', view: 'view-roadmap', priority: 'P1 · High', desc: 'TLS 1.3 handshake flow, cipher suite inspection, and downgrade checks.', next: 'Build interactive TLS 1.3 state machine diagram & PCAP metadata parser.' },
+      { id: 14, layer: 'Layer C · Research', name: 'Cryptographic Benchmark Studio', status: 'PLANNED', badgeClass: 'bg-slate-700/40 text-slate-300 border-slate-600', view: 'view-roadmap', priority: 'P1 · High', desc: 'Reproducible timing runs with CPU/OS metadata, raw CSV exports, and variance plots.', next: 'Run benchmark harness in backend container and persist raw JSON/CSV rows.' },
+      { id: 15, layer: 'Layer C · Research', name: 'Security Research Workspace', status: 'PLANNED', badgeClass: 'bg-slate-700/40 text-slate-300 border-slate-600', view: 'view-roadmap', priority: 'P2 · Advanced', desc: 'Experiment history, citations, datasets, and reproducible lab notebooks.', next: 'Store Markdown research notes + artifact hashes in PostgreSQL.' },
+      { id: 16, layer: 'Layer C · Research', name: 'AI Research Assistant', status: 'CONFIG REQ', badgeClass: 'bg-cn-amber/15 text-cn-amber border-cn-amber/40', view: 'view-roadmap', priority: 'P2 · Advanced', desc: 'Evidence-grounded Q&A across ingested CVEs, notes, and crypto specs.', next: 'Configure provider API key in .env and add strict citation grounding.' },
+      { id: 17, layer: 'Layer C · Research', name: 'Security Knowledge Hub', status: 'PLANNED', badgeClass: 'bg-slate-700/40 text-slate-300 border-slate-600', view: 'view-roadmap', priority: 'P2 · Advanced', desc: 'Curated references for OWASP ASVS, NIST FIPS, RFCs, and CWEs.', next: 'Seed searchable Markdown reference index.' },
+      { id: 18, layer: 'Layer C · Research', name: 'Administration, Reports & Integrations', status: 'CONFIG REQ', badgeClass: 'bg-cn-amber/15 text-cn-amber border-cn-amber/40', view: 'view-roadmap', priority: 'P2 · Advanced', desc: 'RBAC, MFA, audit logs, API key management, and CSV/PDF export.', next: 'Wire secure auth, Argon2 password hashing, and audit log middleware.' }
+    ];
+
+    const PROVIDERS = [
+      { name: 'CISA KEV Feed', auth: 'No Key', status: 'READY (Adapter)', cls: 'text-cn-green' },
+      { name: 'NVD API 2.0', auth: 'Optional Key', status: 'CONFIG REQUIRED', cls: 'text-cn-amber' },
+      { name: 'MITRE ATT&CK STIX', auth: 'No Key', status: 'PLANNED', cls: 'text-slate-400' },
+      { name: 'AlienVault OTX', auth: 'API Key', status: 'CONFIG REQUIRED', cls: 'text-cn-amber' },
+      { name: 'OSV.dev', auth: 'No Key', status: 'PLANNED', cls: 'text-slate-400' },
+      { name: 'Certificate Transparency', auth: 'No Key', status: 'PLANNED', cls: 'text-slate-400' }
+    ];
+
+    let activeModuleId = 1;
+    let streamRunning = true;
+    let streamTimer = null;
+    let cmdChart = null;
+    let pqcChart = null;
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 2400);
+    }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById('utcClock').textContent = now.toISOString().slice(11, 19) + ' UTC';
+    }
+
+    function renderSidebar(filterText = '') {
+      const nav = document.getElementById('moduleNav');
+      const q = filterText.trim().toLowerCase();
+      const layers = [...new Set(MODULES.map(m => m.layer))];
+      let html = '';
+      for (const layer of layers) {
+        const items = MODULES.filter(m => m.layer === layer && (!q || m.name.toLowerCase().includes(q) || String(m.id) === q));
+        if (!items.length) continue;
+        html += `<div class="px-3 pt-3 pb-1 text-[10px] font-mono uppercase tracking-wider text-cn-cyan/80">${layer}</div>`;
+        for (const m of items) {
+          const active = m.id === activeModuleId ? 'cn-nav-active' : 'text-slate-300 hover:bg-cn-card/60 border-l-[3px] border-transparent';
+          html += `
+            <button data-mod-id="${m.id}" class="w-full text-left px-3 py-2 flex items-center justify-between gap-2 transition ${active}">
+              <span class="truncate"><span class="font-mono text-slate-500 mr-1.5">${String(m.id).padStart(2, '0')}</span>${m.name}</span>
+              <span class="text-[9px] font-mono px-1.5 py-0.5 rounded border shrink-0 ${m.badgeClass}">${m.status.split(' ')[0]}</span>
+            </button>`;
+        }
+      }
+      nav.innerHTML = html || '<div class="p-4 text-slate-500 text-center">No modules match.</div>';
+      nav.querySelectorAll('button[data-mod-id]').forEach(btn => {
+        btn.addEventListener('click', () => selectModule(Number(btn.dataset.modId)));
+      });
+    }
+
+    function selectModule(id) {
+      const mod = MODULES.find(m => m.id === id);
+      if (!mod) return;
+      activeModuleId = id;
+      document.getElementById('headerTitle').textContent = `${mod.id}. ${mod.name}`;
+      document.getElementById('headerSubtitle').textContent = `${mod.layer} · ${mod.priority}`;
+      const badge = document.getElementById('headerStatusBadge');
+      badge.className = `inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold border ${mod.badgeClass}`;
+      badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-current"></span>${mod.status}`;
+
+      document.querySelectorAll('.module-view').forEach(el => el.classList.add('hidden'));
+      document.getElementById(mod.view).classList.remove('hidden');
+
+      if (mod.view === 'view-roadmap') {
+        document.getElementById('rmTitle').textContent = `${mod.id}. ${mod.name}`;
+        const rb = document.getElementById('rmBadge');
+        rb.textContent = mod.status;
+        rb.className = `px-2.5 py-1 rounded-full text-[10px] font-mono font-semibold border ${mod.badgeClass}`;
+        document.getElementById('rmDesc').textContent = mod.desc;
+        document.getElementById('rmLayer').textContent = mod.layer;
+        document.getElementById('rmPriority').textContent = mod.priority;
+        document.getElementById('rmNextStep').textContent = mod.next;
+      }
+
+      renderSidebar(document.getElementById('moduleSearch').value);
+      closeMobileSidebar();
+
+      if (mod.id === 11 && !pqcChart) initPqcChart();
+      if (mod.id === 2) initThreatGraph();
+      if (mod.id === 3) initTopologyGraph();
+    }
+
+    function openMobileSidebar() {
+      document.getElementById('sidebar').classList.remove('-translate-x-full');
+      document.getElementById('mobileBackdrop').classList.remove('hidden');
+    }
+    function closeMobileSidebar() {
+      document.getElementById('sidebar').classList.add('-translate-x-full');
+      document.getElementById('mobileBackdrop').classList.add('hidden');
+    }
+
+    // Provider table
+    function renderProviders() {
+      const tb = document.getElementById('providerTableBody');
+      tb.innerHTML = PROVIDERS.map(p => `
+        <tr>
+          <td class="py-2 pr-2 font-medium text-slate-200">${p.name}</td>
+          <td class="py-2 pr-2 font-mono text-slate-400">${p.auth}</td>
+          <td class="py-2 font-mono ${p.cls}">${p.status}</td>
+        </tr>`).join('');
+    }
+
+    // Simulated event stream
+    const SAMPLE_EVENTS = [
+      { sev: 'CRIT', cls: 'text-cn-red border-cn-red/40', msg: 'CVE sample alert — KEV adapter pending Docker sync', src: 'DEMO-SIM' },
+      { sev: 'HIGH', cls: 'text-cn-amber border-cn-amber/40', msg: 'TLS downgrade probe pattern detected on sample node', src: 'DEMO-SIM' },
+      { sev: 'INFO', cls: 'text-cn-cyan border-cn-cyan/40', msg: 'Web Crypto AES-256-GCM & SHA-256 engine ready locally', src: 'LOCAL' },
+      { sev: 'MED',  cls: 'text-cn-violet border-cn-violet/40', msg: 'PQC FIPS 203/204/205 parameter table loaded', src: 'NIST-SPEC' },
+      { sev: 'OK',   cls: 'text-cn-green border-cn-green/40', msg: 'Milestone 01 backend crypto vectors passed offline', src: 'VERIFIED' }
+    ];
+    let evtCursor = 0;
+    function pushSimEvent() {
+      if (!streamRunning) return;
+      const feed = document.getElementById('eventFeed');
+      const e = SAMPLE_EVENTS[evtCursor % SAMPLE_EVENTS.length];
+      evtCursor++;
+      const row = document.createElement('div');
+      row.className = 'p-2.5 rounded-lg bg-cn-bg/80 border border-slate-800/90 flex items-start justify-between gap-2';
+      row.innerHTML = `
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5 mb-0.5">
+            <span class="px-1.5 py-0.2 rounded text-[9px] font-mono border ${e.cls}">${e.sev}</span>
+            <span class="font-mono text-[9px] text-slate-500">${e.src}</span>
+          </div>
+          <div class="text-slate-200 leading-snug">${e.msg}</div>
+        </div>
+        <span class="font-mono text-[9px] text-slate-500 shrink-0">${new Date().toISOString().slice(11, 19)}</span>`;
+      feed.prepend(row);
+      while (feed.children.length > 8) feed.removeChild(feed.lastChild);
+    }
+
+    // Command Center Chart
+    function initCmdChart() {
+      const ctx = document.getElementById('cmdAlertChart');
+      if (!ctx || typeof Chart === 'undefined') return;
+      cmdChart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: ['00h', '04h', '08h', '12h', '16h', '20h', '24h'],
+          datasets: [
+            { label: 'Critical (demo)', data: [2, 3, 1, 5, 4, 2, 3], borderColor: '#FF426D', backgroundColor: 'rgba(255,66,109,0.12)', tension: 0.35, fill: true },
+            { label: 'High (demo)', data: [6, 8, 5, 11, 9, 7, 8], borderColor: '#F5B942', backgroundColor: 'rgba(245,185,66,0.08)', tension: 0.35, fill: true },
+            { label: 'Events (demo)', data: [18, 22, 19, 31, 27, 24, 29], borderColor: '#00C8F0', backgroundColor: 'rgba(0,200,240,0.08)', tension: 0.35, fill: true }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#CBD5E1', font: { size: 11 } } } },
+          scales: {
+            x: { ticks: { color: '#94A3B8' }, grid: { color: 'rgba(148,163,184,0.1)' } },
+            y: { ticks: { color: '#94A3B8' }, grid: { color: 'rgba(148,163,184,0.1)' } }
+          }
+        }
+      });
+    }
+
+    // D3 World Threat Map (uses world-atlas CDN, graceful fallback grid if offline)
+    async function initWorldMap() {
+      const wrap = document.getElementById('worldMapWrap');
+      const svgEl = document.getElementById('worldMapSvg');
+      const tooltip = document.getElementById('mapTooltip');
+      const w = wrap.clientWidth || 720;
+      const h = wrap.clientHeight || 300;
+      svgEl.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      const svg = d3.select(svgEl);
+      svg.selectAll('*').remove();
+
+      const hubs = [
+        { name: 'San Francisco (Demo)', coords: [-122.4, 37.7], color: '#00C8F0', note: 'Sample SOC hub' },
+        { name: 'Frankfurt (Demo)', coords: [8.7, 50.1], color: '#287BFF', note: 'Sample telemetry relay' },
+        { name: 'Mumbai (Demo)', coords: [72.8, 19.0], color: '#17D6A0', note: 'Sample regional node' },
+        { name: 'Tokyo (Demo)', coords: [139.7, 35.7], color: '#FF426D', note: 'Sample alert source' },
+        { name: 'São Paulo (Demo)', coords: [-46.6, -23.5], color: '#F5B942', note: 'Sample honeypot' }
+      ];
+      const arcs = [
+        [hubs[3], hubs[0]],
+        [hubs[1], hubs[2]],
+        [hubs[4], hubs[1]],
+        [hubs[2], hubs[0]]
+      ];
+
+      const projection = d3.geoNaturalEarth1().scale(w / 5.7).translate([w / 2, h / 1.92]);
+      const path = d3.geoPath(projection);
+
+      // Subtle graticule
+      svg.append('path')
+        .datum(d3.geoGraticule10())
+        .attr('d', path)
+        .attr('fill', 'none')
+        .attr('stroke', 'rgba(0,200,240,0.09)')
+        .attr('stroke-width', 0.6);
+
+      try {
+        const res = await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json');
+        if (res.ok && typeof topojson !== 'undefined') {
+          const world = await res.json();
+          const countries = topojson.feature(world, world.objects.countries);
+          svg.append('g').selectAll('path')
+            .data(countries.features)
+            .join('path')
+            .attr('d', path)
+            .attr('fill', '#101B2D')
+            .attr('stroke', 'rgba(0,200,240,0.28)')
+            .attr('stroke-width', 0.5);
+        }
+      } catch (_) {
+        svg.append('text').attr('x', 14).attr('y', h - 12).attr('fill', '#64748B').attr('font-size', 10).attr('font-family', 'monospace')
+          .text('Offline fallback: graticule + sample node coordinates');
+      }
+
+      arcs.forEach(([a, b]) => {
+        const line = { type: 'LineString', coordinates: [a.coords, b.coords] };
+        svg.append('path')
+          .datum(line)
+          .attr('d', path)
+          .attr('fill', 'none')
+          .attr('stroke', a.color)
+          .attr('stroke-opacity', 0.65)
+          .attr('stroke-width', 1.6)
+          .attr('stroke-dasharray', '4 4');
+      });
+
+      hubs.forEach(hub => {
+        const pt = projection(hub.coords);
+        if (!pt) return;
+        const g = svg.append('g').style('cursor', 'pointer');
+        g.append('circle').attr('cx', pt[0]).attr('cy', pt[1]).attr('r', 9).attr('fill', hub.color).attr('opacity', 0.22);
+        g.append('circle').attr('cx', pt[0]).attr('cy', pt[1]).attr('r', 4.2).attr('fill', hub.color).attr('stroke', '#070B14').attr('stroke-width', 1.2);
+        g.on('mouseenter', () => {
+          tooltip.textContent = `${hub.name} — ${hub.note}`;
+          tooltip.style.left = `${Math.min(pt[0] + 12, w - 210)}px`;
+          tooltip.style.top = `${Math.max(pt[1] - 28, 8)}px`;
+          tooltip.classList.remove('hidden');
+        }).on('mouseleave', () => tooltip.classList.add('hidden'));
+      });
+    }
+
+    // Threat Relationship Graph (Module 2)
+    function initThreatGraph() {
+      const svg = document.getElementById('threatGraphSvg');
+      if (!svg) return;
+      svg.setAttribute('viewBox', '0 0 680 300');
+      const nodes = [
+        { id: 'actor', label: 'Sample Actor', type: 'Threat Actor', x: 110, y: 150, color: '#FF426D', info: 'Illustrative adversary cluster used strictly for UI verification.' },
+        { id: 'mal', label: 'Loader-X (Demo)', type: 'Malware', x: 280, y: 90, color: '#F5B942', info: 'Sample malware node linked to initial access.' },
+        { id: 'cve', label: 'CVE-SAMPLE', type: 'Vulnerability', x: 280, y: 215, color: '#A77BFF', info: 'Placeholder vulnerability; real KEV records load via cisa_kev.py.' },
+        { id: 'c2', label: 'Relay-Node', type: 'Infrastructure', x: 470, y: 90, color: '#00C8F0', info: 'Sample command-and-control indicator.' },
+        { id: 'mitre', label: 'T1190 (ATT&CK)', type: 'Technique', x: 470, y: 215, color: '#17D6A0', info: 'MITRE ATT&CK: Exploit Public-Facing Application.' },
+        { id: 'asset', label: 'Edge Gateway', type: 'Asset', x: 600, y: 150, color: '#287BFF', info: 'Protected perimeter service.' }
+      ];
+      const edges = [
+        ['actor', 'mal'], ['actor', 'cve'], ['mal', 'c2'], ['cve', 'mitre'], ['c2', 'asset'], ['mitre', 'asset']
+      ];
+      const map = Object.fromEntries(nodes.map(n => [n.id, n]));
+      svg.innerHTML = edges.map(([a, b]) =>
+        `<line x1="${map[a].x}" y1="${map[a].y}" x2="${map[b].x}" y2="${map[b].y}" stroke="rgba(0,200,240,0.35)" stroke-width="1.8" />`
+      ).join('') + nodes.map(n => `
+        <g class="graph-node" data-nid="${n.id}" style="cursor:pointer">
+          <circle cx="${n.x}" cy="${n.y}" r="22" fill="#101B2D" stroke="${n.color}" stroke-width="2.2" />
+          <text x="${n.x}" y="${n.y + 38}" text-anchor="middle" fill="#E2E8F0" font-size="11" font-family="monospace">${n.label}</text>
+        </g>`).join('');
+      svg.querySelectorAll('.graph-node').forEach(g => {
+        g.addEventListener('click', () => {
+          const n = map[g.dataset.nid];
+          document.getElementById('graphInspector').innerHTML = `
+            <div class="font-mono text-xs" style="color:${n.color}">${n.type}</div>
+            <div class="font-bold text-white text-sm">${n.label}</div>
+            <p class="text-[11px] text-slate-300">${n.info}</p>`;
+        });
+      });
+    }
+
+    // Network Topology (Module 3)
+    function initTopologyGraph() {
+      const svg = document.getElementById('topologySvg');
+      if (!svg) return;
+      svg.setAttribute('viewBox', '0 0 760 250');
+      const items = [
+        { x: 95, y: 125, t: 'Next.js UI', s: 'TypeScript + Tailwind', c: '#00C8F0' },
+        { x: 280, y: 125, t: 'FastAPI API', s: 'REST + WebSockets', c: '#287BFF' },
+        { x: 470, y: 65, t: 'PostgreSQL 16', s: 'Persistent Store', c: '#17D6A0' },
+        { x: 470, y: 185, t: 'Redis 7', s: 'Cache & Pub/Sub', c: '#F5B942' },
+        { x: 650, y: 125, t: 'CISA KEV Feed', s: 'External Adapter', c: '#A77BFF' }
+      ];
+      const links = [[0,1],[1,2],[1,3],[1,4]];
+      svg.innerHTML = links.map(([a, b]) =>
+        `<line x1="${items[a].x}" y1="${items[a].y}" x2="${items[b].x}" y2="${items[b].y}" stroke="rgba(0,200,240,0.4)" stroke-width="2" stroke-dasharray="5 4" />`
+      ).join('') + items.map(n => `
+        <g>
+          <rect x="${n.x - 68}" y="${n.y - 30}" width="136" height="60" rx="10" fill="#101B2D" stroke="${n.c}" stroke-width="1.8" />
+          <text x="${n.x}" y="${n.y - 4}" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="600">${n.t}</text>
+          <text x="${n.x}" y="${n.y + 14}" text-anchor="middle" fill="#94A3B8" font-size="10" font-family="monospace">${n.s}</text>
+        </g>`).join('');
+    }
+
+    // CVSS v3.1 Calculator (Module 4)
+    const CVSS_DEFS = [
+      { key: 'AV', label: 'Attack Vector', opts: [['N','Network (0.85)',0.85], ['A','Adjacent (0.62)',0.62], ['L','Local (0.55)',0.55], ['P','Physical (0.20)',0.20]] },
+      { key: 'AC', label: 'Attack Complexity', opts: [['L','Low (0.77)',0.77], ['H','High (0.44)',0.44]] },
+      { key: 'PR', label: 'Privileges Required', opts: [['N','None',0.85], ['L','Low',0.62], ['H','High',0.27]] },
+      { key: 'UI', label: 'User Interaction', opts: [['N','None (0.85)',0.85], ['R','Required (0.62)',0.62]] },
+      { key: 'S',  label: 'Scope', opts: [['U','Unchanged',0], ['C','Changed',1]] },
+      { key: 'C',  label: 'Confidentiality', opts: [['H','High (0.56)',0.56], ['L','Low (0.22)',0.22], ['N','None (0)',0]] },
+      { key: 'I',  label: 'Integrity', opts: [['H','High (0.56)',0.56], ['L','Low (0.22)',0.22], ['N','None (0)',0]] },
+      { key: 'A',  label: 'Availability', opts: [['H','High (0.56)',0.56], ['L','Low (0.22)',0.22], ['N','None (0)',0]] }
+    ];
+    const cvssState = { AV:'N', AC:'L', PR:'N', UI:'N', S:'U', C:'H', I:'H', A:'H' };
+
+    function renderCvssControls() {
+      const box = document.getElementById('cvssControls');
+      box.innerHTML = CVSS_DEFS.map(d => `
+        <div class="bg-cn-bg/70 border border-slate-800 rounded-lg p-2.5">
+          <div class="text-[10px] font-mono text-slate-400 mb-1.5">${d.label} (${d.key})</div>
+          <div class="flex flex-wrap gap-1.5">
+            ${d.opts.map(([code, lbl]) => {
+              const active = cvssState[d.key] === code;
+              return `<button data-cvss-key="${d.key}" data-cvss-val="${code}" class="px-2 py-1 rounded text-[10px] font-mono border transition ${active ? 'bg-cn-cyan text-cn-bg border-cn-cyan font-bold' : 'bg-cn-card/50 text-slate-300 border-slate-700 hover:border-cn-cyan/50'}">${code}</button>`;
+            }).join('')}
+          </div>
+        </div>`).join('');
+      box.querySelectorAll('button[data-cvss-key]').forEach(b => {
+        b.addEventListener('click', () => {
+          cvssState[b.dataset.cvssKey] = b.dataset.cvssVal;
+          renderCvssControls();
+          calcCvss();
+        });
+      });
+    }
+
+    function roundup1(x) {
+      const i = Math.round(x * 100000);
+      return (i % 10000 === 0) ? i / 100000 : (Math.floor(i / 10000) + 1) / 10;
+    }
+
+    function calcCvss() {
+      const getVal = (k) => CVSS_DEFS.find(d => d.key === k).opts.find(o => o[0] === cvssState[k])[2];
+      const av = getVal('AV'), ac = getVal('AC'), ui = getVal('UI');
+      const changed = cvssState.S === 'C';
+      let pr = getVal('PR');
+      if (changed) pr = cvssState.PR === 'L' ? 0.68 : (cvssState.PR === 'H' ? 0.50 : 0.85);
+      const iss = 1 - ((1 - getVal('C')) * (1 - getVal('I')) * (1 - getVal('A')));
+      const impact = changed
+        ? 7.52 * (iss - 0.029) - 3.25 * Math.pow(iss - 0.02, 15)
+        : 6.42 * iss;
+      const exploit = 8.22 * av * ac * pr * ui;
+      let score = 0;
+      if (impact > 0) {
+        score = changed ? roundup1(Math.min(1.08 * (impact + exploit), 10)) : roundup1(Math.min(impact + exploit, 10));
+      }
+      const vec = `CVSS:3.1/AV:${cvssState.AV}/AC:${cvssState.AC}/PR:${cvssState.PR}/UI:${cvssState.UI}/S:${cvssState.S}/C:${cvssState.C}/I:${cvssState.I}/A:${cvssState.A}`;
+      document.getElementById('cvssScore').textContent = score.toFixed(1);
+      document.getElementById('cvssVector').textContent = vec;
+      const sevEl = document.getElementById('cvssSeverity');
+      const scoreEl = document.getElementById('cvssScore');
+      if (score === 0) { sevEl.textContent = 'NONE'; sevEl.className = 'inline-block mt-2 px-3 py-1 rounded-full text-xs font-mono font-bold bg-slate-700 text-slate-200 border border-slate-500'; scoreEl.className = 'text-5xl font-bold font-mono text-slate-300 mt-1'; }
+      else if (score < 4) { sevEl.textContent = 'LOW'; sevEl.className = 'inline-block mt-2 px-3 py-1 rounded-full text-xs font-mono font-bold bg-cn-green/20 text-cn-green border border-cn-green/40'; scoreEl.className = 'text-5xl font-bold font-mono text-cn-green mt-1'; }
+      else if (score < 7) { sevEl.textContent = 'MEDIUM'; sevEl.className = 'inline-block mt-2 px-3 py-1 rounded-full text-xs font-mono font-bold bg-cn-amber/20 text-cn-amber border border-cn-amber/40'; scoreEl.className = 'text-5xl font-bold font-mono text-cn-amber mt-1'; }
+      else if (score < 9) { sevEl.textContent = 'HIGH'; sevEl.className = 'inline-block mt-2 px-3 py-1 rounded-full text-xs font-mono font-bold bg-orange-500/20 text-orange-300 border border-orange-400/40'; scoreEl.className = 'text-5xl font-bold font-mono text-orange-300 mt-1'; }
+      else { sevEl.textContent = 'CRITICAL'; sevEl.className = 'inline-block mt-2 px-3 py-1 rounded-full text-xs font-mono font-bold bg-cn-red/20 text-cn-red border border-cn-red/40'; scoreEl.className = 'text-5xl font-bold font-mono text-cn-red mt-1'; }
+    }
+
+    // Hex helpers
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+    const bytesToHex = (buf) => Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    const hexToBytes = (hex) => {
+      const clean = hex.trim().replace(/\s+/g, '');
+      if (!/^[0-9a-fA-F]*$/.test(clean) || clean.length % 2 !== 0) throw new Error('Invalid hex input');
+      const out = new Uint8Array(clean.length / 2);
+      for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+      return out;
+    };
+
+    // AES-256-GCM Lab (Module 9)
+    function genAesKey() {
+      const k = crypto.getRandomValues(new Uint8Array(32));
+      document.getElementById('aesKeyHex').value = bytesToHex(k);
+      document.getElementById('aesStatus').textContent = 'Generated fresh 256-bit key via crypto.getRandomValues().';
+    }
+    async function encryptAesGcm() {
+      try {
+        const keyBytes = hexToBytes(document.getElementById('aesKeyHex').value);
+        if (keyBytes.length !== 32) throw new Error('Key must be 32 bytes (64 hex chars).');
+        const nonce = crypto.getRandomValues(new Uint8Array(12));
+        const aad = enc.encode(document.getElementById('aesAad').value);
+        const key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['encrypt']);
+        const params = { name: 'AES-GCM', iv: nonce, tagLength: 128 };
+        if (aad.length) params.additionalData = aad;
+        const ct = await crypto.subtle.encrypt(params, key, enc.encode(document.getElementById('aesPlain').value));
+        document.getElementById('aesNonceHex').value = bytesToHex(nonce);
+        document.getElementById('aesCipherHex').value = bytesToHex(ct);
+        document.getElementById('aesStatus').innerHTML = '<span class="text-cn-green">ENCRYPTED OK</span> — authenticated with 128-bit GCM tag.';
+      } catch (err) {
+        document.getElementById('aesStatus').innerHTML = `<span class="text-cn-red">ERROR:</span> ${err.message}`;
+      }
+    }
+    async function decryptAesGcm() {
+      try {
+        const keyBytes = hexToBytes(document.getElementById('aesKeyHex').value);
+        const nonce = hexToBytes(document.getElementById('aesNonceHex').value);
+        const ct = hexToBytes(document.getElementById('aesCipherHex').value);
+        const aad = enc.encode(document.getElementById('aesAad').value);
+        const key = await crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt']);
+        const params = { name: 'AES-GCM', iv: nonce, tagLength: 128 };
+        if (aad.length) params.additionalData = aad;
+        const pt = await crypto.subtle.decrypt(params, key, ct);
+        document.getElementById('aesStatus').innerHTML = `<span class="text-cn-green">VERIFIED &amp; DECRYPTED:</span> ${dec.decode(pt)}`;
+      } catch (_) {
+        document.getElementById('aesStatus').innerHTML = '<span class="text-cn-red">AUTH FAILED</span> — key, nonce, AAD, or ciphertext was modified.';
+      }
+    }
+
+    // SHA-256 + HMAC + Avalanche Matrix (Module 10)
+    async function computeHashLab() {
+      const a = enc.encode(document.getElementById('hashInputA').value);
+      const b = enc.encode(document.getElementById('hashInputB').value);
+      const k = enc.encode(document.getElementById('hmacKeyInput').value);
+      const [hA, hB] = await Promise.all([
+        crypto.subtle.digest('SHA-256', a),
+        crypto.subtle.digest('SHA-256', b)
+      ]);
+      const hKey = await crypto.subtle.importKey('raw', k.length ? k : new Uint8Array([0]), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+      const sig = await crypto.subtle.sign('HMAC', hKey, a);
+
+      document.getElementById('hashOutA').textContent = bytesToHex(hA);
+      document.getElementById('hashOutB').textContent = bytesToHex(hB);
+      document.getElementById('hmacOut').textContent = bytesToHex(sig);
+
+      const uA = new Uint8Array(hA), uB = new Uint8Array(hB);
+      let flipped = 0;
+      const grid = document.getElementById('avalancheGrid');
+      let cells = '';
+      for (let i = 0; i < 32; i++) {
+        const diff = uA[i] ^ uB[i];
+        for (let bit = 7; bit >= 0; bit--) {
+          const isFlip = (diff >> bit) & 1;
+          flipped += isFlip;
+          cells += `<div class="bit-cell" style="background:${isFlip ? '#FF426D' : 'rgba(0,200,240,0.22)'}"></div>`;
+        }
+      }
+      grid.innerHTML = cells;
+      document.getElementById('avalancheBits').textContent = `${flipped} / 256 bits`;
+      document.getElementById('avalanchePct').textContent = `${((flipped / 256) * 100).toFixed(1)}%`;
+    }
+
+    // PQC Comparison Chart (Module 11)
+    function initPqcChart() {
+      const ctx = document.getElementById('pqcChart');
+      if (!ctx || typeof Chart === 'undefined') return;
+      pqcChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: ['ML-KEM-512', 'ML-KEM-768', 'ML-KEM-1024', 'ML-DSA-44', 'ML-DSA-65', 'SLH-DSA-128s'],
+          datasets: [
+            { label: 'Public Key (Bytes)', data: [800, 1184, 1568, 1312, 1952, 32], backgroundColor: '#00C8F0' },
+            { label: 'Ciphertext / Sig (Bytes)', data: [768, 1088, 1568, 2420, 3309, 7856], backgroundColor: '#A77BFF' }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { labels: { color: '#CBD5E1' } } },
+          scales: {
+            x: { ticks: { color: '#94A3B8', font: { size: 10 } }, grid: { color: 'rgba(148,163,184,0.1)' } },
+            y: { ticks: { color: '#94A3B8' }, grid: { color: 'rgba(148,163,184,0.1)' } }
+          }
+        }
+      });
+    }
+
+    // JWT Inspector (Module 12)
+    function b64UrlDecode(str) {
+      let s = str.replace(/-/g, '+').replace(/_/g, '/');
+      while (s.length % 4) s += '=';
+      return atob(s);
+    }
+    function inspectJwt() {
+      const raw = document.getElementById('jwtInput').value.trim();
+      const parts = raw.split('.');
+      const warn = document.getElementById('jwtWarnings');
+      if (parts.length !== 3) {
+        warn.innerHTML = '<span class="text-cn-red">Invalid JWT format: expected 3 dot-separated parts.</span>';
+        return;
+      }
+      try {
+        const hdr = JSON.parse(b64UrlDecode(parts[0]));
+        const pay = JSON.parse(b64UrlDecode(parts[1]));
+        document.getElementById('jwtHeaderOut').textContent = JSON.stringify(hdr, null, 2);
+        document.getElementById('jwtPayloadOut').textContent = JSON.stringify(pay, null, 2);
+        const notes = [];
+        if (String(hdr.alg).toLowerCase() === 'none') notes.push('⚠ CRITICAL: Header uses alg="none" (signature bypass risk).');
+        if (pay.exp && pay.exp * 1000 < Date.now()) notes.push('⚠ Token expiration (exp) is in the past.');
+        notes.push('ℹ Signature is not cryptographically verified in this local decoder.');
+        warn.innerHTML = notes.map(n => `<div class="${n.startsWith('⚠') ? 'text-cn-amber' : 'text-slate-400'}">${n}</div>`).join('');
+      } catch (err) {
+        warn.innerHTML = `<span class="text-cn-red">Decode error: ${err.message}</span>`;
+      }
+    }
+
+    function copyText(txt) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => showToast('Copied to clipboard')).catch(() => fallbackCopy(txt));
+      } else fallbackCopy(txt);
+    }
+    function fallbackCopy(txt) {
+      const ta = document.createElement('textarea');
+      ta.value = txt;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('Copied to clipboard');
+    }
+
+    // Boot
+    document.addEventListener('DOMContentLoaded', () => {
+      renderSidebar();
+      renderProviders();
+      renderCvssControls();
+      calcCvss();
+      genAesKey();
+      computeHashLab();
+      inspectJwt();
+      initCmdChart();
+      initWorldMap();
+      pushSimEvent();
+      pushSimEvent();
+      pushSimEvent();
+      streamTimer = setInterval(pushSimEvent, 4000);
+      updateClock();
+      setInterval(updateClock, 1000);
+
+      document.getElementById('openSidebarBtn').addEventListener('click', openMobileSidebar);
+      document.getElementById('closeSidebarBtn').addEventListener('click', closeMobileSidebar);
+      document.getElementById('mobileBackdrop').addEventListener('click', closeMobileSidebar);
+      document.getElementById('moduleSearch').addEventListener('input', (e) => renderSidebar(e.target.value));
+      document.getElementById('toggleSimStreamBtn').addEventListener('click', (e) => {
+        streamRunning = !streamRunning;
+        e.target.textContent = streamRunning ? 'PAUSE' : 'RESUME';
+      });
+      document.getElementById('copyCvssBtn').addEventListener('click', () => copyText(document.getElementById('cvssVector').textContent));
+      document.getElementById('aesGenKeyBtn').addEventListener('click', genAesKey);
+      document.getElementById('aesEncryptBtn').addEventListener('click', encryptAesGcm);
+      document.getElementById('aesDecryptBtn').addEventListener('click', decryptAesGcm);
+      document.getElementById('runHashBtn').addEventListener('click', computeHashLab);
+      document.getElementById('loadRfc4231Btn').addEventListener('click', () => {
+        document.getElementById('hmacKeyInput').value = 'Jefe';
+        document.getElementById('hashInputA').value = 'what do ya want for nothing?';
+        document.getElementById('hashInputB').value = 'what do ya want for nothing!';
+        computeHashLab();
+        showToast('Loaded RFC 4231 Case 2');
+      });
+      document.getElementById('decodeJwtBtn').addEventListener('click', inspectJwt);
+      document.getElementById('testAlgNoneBtn').addEventListener('click', () => {
+        document.getElementById('jwtInput').value = 'eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJ0ZXN0Iiwicm9sZSI6ImFkbWluIn0.unsigned';
+        inspectJwt();
+      });
+    });
+  </script>
+</body>
+</html>
