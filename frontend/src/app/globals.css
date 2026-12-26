@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --cx-bg: #070B14;
+  --cx-panel: #101B2D;
+  --cx-card: #142C45;
+  --cx-cyan: #00C8F0;
+  --cx-blue: #287BFF;
+  --cx-success: #17D6A0;
+  --cx-warning: #F5B942;
+  --cx-danger: #FF426D;
+  --cx-pqc: #A77BFF;
+}
+
+html,
+body {
+  background-color: var(--cx-bg);
+  color: #e6f1ff;
+  min-height: 100vh;
+}
+
+.cx-grid {
+  background-image:
+    linear-gradient(rgba(0, 200, 240, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 200, 240, 0.04) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
