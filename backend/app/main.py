@@ -4,6 +4,7 @@ from app.core.config import settings
 from app.api.v1.dashboard import router as dashboard_router
 from app.api.v1.crypto import router as crypto_router
 from app.api.v1.pqc import router as pqc_router
+from app.api.v1.auth import router as auth_router
 from app.realtime.websocket import manager
 
 app = FastAPI(title=settings.app_name, version=settings.version)
@@ -19,6 +20,7 @@ app.add_middleware(
 app.include_router(dashboard_router, prefix="/api/v1")
 app.include_router(crypto_router, prefix="/api/v1")
 app.include_router(pqc_router, prefix="/api/v1")
+app.include_router(auth_router, prefix="/api/v1")
 
 
 @app.get("/health")
