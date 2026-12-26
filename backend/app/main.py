@@ -1,0 +1,32 @@
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from app.core.config import settings
+from app.api.v1.dashboard import router as dashboard_router
+from app.realtime.websocket import manager
+
+app = FastAPI(title=settings.app_name, version=settings.version)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[o.strip() for o in settings.allowed_origins.split(",") if o.strip()],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["*"],
+)
+
+app.include_router(dashboard_router, prefix="/api/v1")
+
+
+@app.get("/health")
+async def health() -> dict:
+    return {"status": "ok", "service": settings.app_name, "version": settings.version}
+
+
+@app.websocket("/ws/dashboard")
+async def ws_dashboard(ws: WebSocket) -> None:
+    await manager.connect(ws)
+    try:
+        while True:
+            await ws.receive_text()
+    except WebSocketDisconnect:
+        manager.disconnect(ws)
